@@ -6,11 +6,16 @@ object. Keeping the import of the plugin module *inside* the function means a
 syntax error in plugin.py will not break the whole QGIS start-up sequence.
 """
 
-PLUGIN_VERSION = "1.0.3"
+PLUGIN_VERSION = "1.0.4"
 
 
 def classFactory(iface):  # noqa: N802  (QGIS requires this exact name)
+    from . import i18n
     from .plugin import LessonScribePlugin
+
+    # Restore the teacher's choice, or fall back to the QGIS interface locale.
+    # Done here rather than at import time so QgsSettings is guaranteed ready.
+    i18n.set_language(i18n.detect_language(), persist=False)
 
     return LessonScribePlugin(iface)
 

@@ -16,9 +16,25 @@ import html
 import os
 from datetime import datetime
 
-from . import PLUGIN_VERSION, glossary
+from . import PLUGIN_VERSION, glossary, humanize, i18n
 
 KIND_CLASS = {"处理": "k-process", "数据": "k-data", "视图": "k-view", "标记": "k-mark"}
+
+
+def _kind_label(kind):
+    """Display name for an internal kind value.
+
+    Internal values never change with the language: KIND_CLASS, STATE_COLORS
+    and ``Session.summary()`` all look them up, so only printing is translated,
+    and the mapping for that lives in one place.
+    """
+    return i18n.kind_label(kind)
+
+
+# Session files written before 1.0.4 stored Chinese placeholders in ``meta``.
+# Treat them as "nothing recorded" so they never leak into an English handout.
+UNSAVED_PROJECT = ("", "(未保存工程)")
+UNKNOWN_CRS = ("", "未知", "未知坐标系", "unknown CRS")
 
 _CSS = """
 * { box-sizing: border-box; }
@@ -186,8 +202,10 @@ def _fmt_duration(started, ended):
     minutes, seconds = divmod(max(0, int((b - a).total_seconds())), 60)
     if minutes >= 60:
         hours, minutes = divmod(minutes, 60)
-        return "{} 小时 {} 分".format(hours, minutes)
-    return "{} 分 {} 秒".format(minutes, seconds) if minutes else "{} 秒".format(seconds)
+        return i18n.tr("dur.hour", hours, minutes)
+    if minutes:
+        return i18n.tr("dur.min", minutes, seconds)
+    return i18n.tr("dur.sec", seconds)
 
 
 def _date_of(stamp):
@@ -198,9 +216,30 @@ def _title_for(session):
     if session.title:
         return session.title
     project = (session.meta or {}).get("project") or ""
-    if project and project != "(未保存工程)":
-        return "{}　操作讲义".format(os.path.splitext(os.path.basename(project))[0])
-    return "QGIS 操作讲义"
+    if project and project not in UNSAVED_PROJECT:
+        stem = os.path.splitext(os.path.basename(project))[0]
+        return i18n.tr("title.suffix", stem)
+    return i18n.tr("title.default")
+
+
+def _algorithm_names(steps):
+    """De-duplicated algorithm names in the active language.
+
+    ``Session.summary()`` hands back the titles recorded at the time, which
+    follow the recording language, so the overview chips and the summary
+    sentence are built from ``raw["algorithm_id"]`` instead.
+    """
+    names = []
+    for step in steps:
+        raw = step.raw or {}
+        alg_id = raw.get("algorithm_id")
+        if not alg_id:
+            continue
+        title = raw.get("algorithm_title") or alg_id
+        name = glossary.algorithm_name(alg_id, title)
+        if name not in names:
+            names.append(name)
+    return names
 
 
 def _param_table(detail):
@@ -209,14 +248,16 @@ def _param_table(detail):
         note = glossary.parameter_note(item.get("key"))
         rows.append(
             "<tr><td class=\"k\">{}</td><td class=\"v\">{}</td><td class=\"n\">{}</td></tr>"
-            .format(_e(item.get("label") or item.get("key")),
-                    _e(item.get("value")), _e(note))
+            .format(_e(humanize.display_label(item)),
+                    _e(humanize.display_value(item)), _e(note))
         )
     if not rows:
         return ""
     return (
         "<table class=\"params\"><thead><tr>"
-        "<th>参数</th><th>取值</th><th>说明</th></tr></thead><tbody>"
+        "<th>{}</th><th>{}</th><th>{}</th></tr></thead><tbody>".format(
+            _e(i18n.tr("table.param")), _e(i18n.tr("table.value")),
+            _e(i18n.tr("table.note")))
         + "".join(rows) + "</tbody></table>"
     )
 
@@ -228,7 +269,8 @@ def _step_block(index, step, include_snapshots=True):
     parts.append("<div class=\"body\">")
     parts.append(
         "<div class=\"row\"><span class=\"time\">{}</span>"
-        "<span class=\"tag\">{}</span></div>".format(_e(step.time), _e(step.kind))
+        "<span class=\"tag\">{}</span></div>".format(
+            _e(step.time), _e(_kind_label(step.kind)))
     )
 
     raw = step.raw or {}
@@ -236,11 +278,15 @@ def _step_block(index, step, include_snapshots=True):
 
     if is_process:
         title = raw.get("algorithm_title") or step.text.split(" · ")[0]
+        # QGIS reports displayName() in its own interface language, so an
+        # English handout takes our short name instead of "缓冲区".
+        title = glossary.algorithm_name(raw.get("algorithm_id"), title)
         parts.append("<h3>{}</h3>".format(_e(title)))
         if step.state == "错误":
             parts.append(
-                "<p class=\"note pitfall\"><b>这一步执行失败了：</b>{}</p>".format(
-                    _e(raw.get("error") or "算法没有跑完，下面的参数只记录了当时的输入"))
+                "<p class=\"note pitfall\"><b>{}</b>{}</p>".format(
+                    _e(i18n.tr("note.failed")),
+                    _e(raw.get("error") or i18n.tr("note.failed_default")))
             )
         note = glossary.algorithm_note(raw.get("algorithm_id"))
         if note.get("what"):
@@ -249,25 +295,28 @@ def _step_block(index, step, include_snapshots=True):
             parts.append("<p class=\"lead\">{}</p>".format(_e(step.text)))
         parts.append(_param_table(raw.get("params") or []))
         if note.get("why"):
-            parts.append("<p class=\"note\"><b>什么时候用：</b>{}</p>".format(_e(note["why"])))
+            parts.append("<p class=\"note\"><b>{}</b>{}</p>".format(
+                _e(i18n.tr("note.why")), _e(note["why"])))
         if note.get("pitfall"):
-            parts.append("<p class=\"note pitfall\"><b>常见坑：</b>{}</p>".format(
-                _e(note["pitfall"])))
+            parts.append("<p class=\"note pitfall\"><b>{}</b>{}</p>".format(
+                _e(i18n.tr("note.pitfall")), _e(note["pitfall"])))
         repro = raw.get("repro") or raw.get("python_command") or ""
         if repro:
             parts.append(
-                "<details open><summary>复现这一步的 Python 代码</summary>"
-                "<pre>{}</pre></details>".format(_e(repro))
+                "<details open><summary>{}</summary>"
+                "<pre>{}</pre></details>".format(_e(i18n.tr("note.repro")), _e(repro))
             )
     else:
         cls = " class=\"err\"" if step.state == "错误" else ""
         parts.append("<h3{}>{}</h3>".format(cls, _e(step.text)))
 
     if include_snapshots and step.snapshot:
+        caption = i18n.tr("note.figure")
         parts.append(
-            "<figure><img alt=\"这一步执行后的地图视图\" "
-            "src=\"data:image/jpeg;base64,{}\">"
-            "<figcaption>这一步执行后的地图视图</figcaption></figure>".format(step.snapshot)
+            "<figure><img alt=\"{alt}\" "
+            "src=\"data:image/jpeg;base64,{data}\">"
+            "<figcaption>{alt}</figcaption></figure>".format(
+                alt=_e(caption), data=step.snapshot)
         )
     parts.append("</div></article>")
     return "".join(parts)
@@ -279,45 +328,53 @@ def render(session, title=None, include_snapshots=True):
     meta = session.meta or {}
     shown_title = title or _title_for(session)
 
-    project = meta.get("project") or "(未保存工程)"
-    if project and project != "(未保存工程)":
+    project = meta.get("project") or ""
+    if project and project not in UNSAVED_PROJECT:
         project = os.path.basename(project)
+    else:
+        project = i18n.tr("project.unsaved")
+
+    crs = meta.get("crs") or ""
+    if crs in UNKNOWN_CRS:
+        crs = "—"
 
     meta_cells = [
-        ("录制日期", _date_of(session.started_at)),
-        ("用时", _fmt_duration(session.started_at, session.ended_at)),
-        ("工程", project),
-        ("坐标参考系", meta.get("crs") or "—"),
-        ("QGIS 版本", meta.get("qgis_version") or "—"),
-        ("步骤数", "{} 步".format(summary["total"])),
+        (i18n.tr("meta.date"), _date_of(session.started_at)),
+        (i18n.tr("meta.duration"), _fmt_duration(session.started_at, session.ended_at)),
+        (i18n.tr("meta.project"), project),
+        (i18n.tr("meta.crs"), crs),
+        (i18n.tr("meta.qgis"), meta.get("qgis_version") or "—"),
+        (i18n.tr("meta.steps"), i18n.tr("meta.steps_value", summary["total"])),
     ]
     meta_html = "".join(
         "<div><dt>{}</dt><dd>{}</dd></div>".format(_e(k), _e(v)) for k, v in meta_cells
     )
 
-    algos = summary["algorithms"]
+    algos = _algorithm_names(session.steps)
     chips = "".join("<span class=\"chip\">{}</span>".format(_e(a)) for a in algos)
     chips_html = (
         "<div class=\"chips\">{}</div>".format(chips) if chips else ""
     )
 
     if summary["total"]:
-        sentence = "本次共记录 {} 个操作步骤".format(summary["total"])
+        sentence = i18n.tr("summary.steps", summary["total"])
         if algos:
-            sentence += "，用到 {} 个处理工具（{}）".format(len(algos), "、".join(algos))
-        sentence += "。"
+            sentence += i18n.tr("summary.with_algos", len(algos),
+                                i18n.tr("list.sep").join(algos))
         if summary["errors"]:
-            sentence += "其中 {} 步报错，已在文中标红。".format(summary["errors"])
+            sentence += i18n.tr("summary.errors", summary["errors"])
         else:
-            sentence += "整个过程没有报错。"
+            sentence += i18n.tr("summary.no_errors")
+        sentence += i18n.tr("punct.end")
     else:
-        sentence = "这次录制没有采集到步骤。"
+        sentence = i18n.tr("summary.empty")
 
     stats = [
-        ("{}".format(summary["total"]), "操作步骤", ""),
-        ("{}".format(len(algos)), "处理工具", ""),
-        ("{}".format(summary["kinds"].get("数据", 0)), "加载图层", ""),
-        ("{}".format(summary["errors"]), "报错步骤", " warn" if summary["errors"] else ""),
+        ("{}".format(summary["total"]), i18n.tr("stat.steps"), ""),
+        ("{}".format(len(algos)), i18n.tr("stat.algs"), ""),
+        ("{}".format(summary["kinds"].get("数据", 0)), i18n.tr("stat.layers"), ""),
+        ("{}".format(summary["errors"]), i18n.tr("stat.errors"),
+         " warn" if summary["errors"] else ""),
     ]
     stats_html = "".join(
         "<div class=\"stat{}\"><b>{}</b><span>{}</span></div>".format(cls, num, label)
@@ -330,14 +387,12 @@ def render(session, title=None, include_snapshots=True):
             for i, s in enumerate(session.steps)
         )
     else:
-        steps_html = (
-            "<div class=\"empty\">没有记录到步骤。开始录制后在 QGIS 里做操作，"
-            "步骤会自动出现在这里。</div>"
-        )
+        steps_html = "<div class=\"empty\">{}</div>".format(
+            _e(i18n.tr("empty.steps")))
 
     generated = datetime.now().strftime("%Y-%m-%d %H:%M")
     return """<!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="{lang}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -348,50 +403,55 @@ def render(session, title=None, include_snapshots=True):
 <div class="wrap">
 
 <header class="cover">
-  <div class="kicker">LessonScribe · 实验讲义</div>
+  <div class="kicker">{kicker}</div>
   <h1>{title}</h1>
-  <div class="sub">这份讲义由记录自动整理：每一步都有参数、说明和可复现的代码。</div>
+  <div class="sub">{sub}</div>
   <dl class="meta">{meta}</dl>
 </header>
 
 <section class="overview">
-  <h2 class="sec">本次实验概况</h2>
+  <h2 class="sec">{sec_overview}</h2>
   <div class="stats">{stats}</div>
   <p class="summary-line">{sentence}</p>
   {chips}
 </section>
 
 <section class="steps">
-  <h2 class="sec">操作记录 <span>按时间顺序</span></h2>
+  <h2 class="sec">{sec_steps} <span>{sec_steps_sub}</span></h2>
   {steps}
 </section>
 
 <footer>
-  <span>LessonScribe v{version} 自动生成 · {generated}</span>
-  <span>收录 {coverage} 个常用算法的讲解</span>
+  <span>{footer_generated}</span>
+  <span>{footer_coverage}</span>
 </footer>
 
 </div>
 </body>
 </html>
 """.format(
+        lang="en" if i18n.is_english() else "zh-CN",
+        kicker=_e(i18n.tr("cover.kicker")),
         title=_e(shown_title),
+        sub=_e(i18n.tr("cover.sub")),
         css=_CSS,
         meta=meta_html,
+        sec_overview=_e(i18n.tr("sec.overview")),
         stats=stats_html,
         sentence=_e(sentence),
         chips=chips_html,
+        sec_steps=_e(i18n.tr("sec.steps")),
+        sec_steps_sub=_e(i18n.tr("sec.steps_sub")),
         steps=steps_html,
-        version=_e(PLUGIN_VERSION),
-        generated=_e(generated),
-        coverage=glossary.coverage(),
+        footer_generated=_e(i18n.tr("footer.generated", PLUGIN_VERSION, generated)),
+        footer_coverage=_e(i18n.tr("footer.coverage", glossary.coverage())),
     )
 
 
 def default_filename(session):
-    """A sensible file name: handout_2026-12-04_1432.html"""
+    """A sensible file name: QGIS讲义_2026-12-04_1432.html"""
     stamp = datetime.now().strftime("%Y-%m-%d_%H%M")
-    return "QGIS讲义_{}.html".format(stamp)
+    return "{}_{}.html".format(i18n.tr("file.prefix"), stamp)
 
 
 def export(session, path, title=None):

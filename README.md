@@ -37,6 +37,33 @@ Linux:   ~/.local/share/QGIS/QGIS3/profiles/default/python/plugins/
 `重新开始`（清空重来）、`取消`。只有已经导出过的那一段才不会再来问。
 导出时在保存对话框点「取消」也不会停掉录制。
 
+## 中英双语
+
+面板右上角有个小按钮：中文界面下写着 `EN`，英文界面下写着 `中`。点一下整块面板立刻换语言。
+
+- 标题、按钮、列名、状态行、提示语、各类对话框全部跟着变
+- **已经录好的步骤也会原地重建**，不会留下半中半英的面板
+- 你用「插入标记」自己写的文字不会被翻译，那是你的原话
+- 选择会记住（`QgsSettings` 的 `LessonScribe/language`），下次开 QGIS 还是这个语言
+
+讲义语言独立于界面语言：导出那一刻是英文，讲义就是英文版 —— `<html lang="en">`、
+英文栏目名、英文算法名、英文参数说明，连「常见坑」也是英文。
+
+| 内容 | 覆盖 |
+|---|---|
+| 面板界面文案 | 全量（约 90 条 key） |
+| 讲义固定文案 | 全量（封面 / 概况 / 表头 / 页脚） |
+| 25 个常用算法讲解 | `glossary.py` 每条都有 `zh` / `en` |
+| 28 个参数说明 | 同上 |
+| 算法名 | 英文模式走 `ENGLISH_NAMES`；否则中文 QGIS 下会输出「缓冲区」 |
+| 参数标签 | 中文 QGIS 录制的 `raw` 里存的是中文标签，英文模式回退成官方键名 `INPUT` |
+| 图层名 / 标记内容 | 不翻译，那是用户自己的数据 |
+
+一个刻意的取舍：界面上切换的只是**显示**语言。`Step.kind`（`处理`/`数据`/`标记`）和
+`Step.state`（`OK`/`错误`）永远以中文存在内存和 JSON 里 —— 它们是程序内部标识，
+跟着翻译会让 `KIND_CLASS`、`STATE_COLORS`、`Session.summary()` 这些查表全部失效。
+只有打印出来的字才翻译。
+
 ## 讲义里有什么
 
 | 部分 | 内容 |
@@ -112,25 +139,35 @@ lesson_scribe/
 
 ## 自检
 
-双击上一级目录里的 `selftest.bat`：依次跑语法与元数据检查、68 项回归测试、22 项边界测试，
-最后一行打印 `RESULT: ALL PASS` 才算过。改完代码先跑它，再手工点几步。
+双击上一级目录里的 `selftest.bat`：依次跑语法与元数据检查、**95 项回归测试**（其中 27 项是
+双语用例）、22 项边界测试，最后一行打印 `RESULT: ALL PASS` 才算过。改完代码先跑它，再手工点几步。
 
 ## 投稿到 plugins.qgis.org 之前
 
 - [x] `LICENSE` 已是完整 GPL-2.0 文本
-- [ ] `metadata.txt` 里 `repository` / `tracker` / `homepage` 三条换成真实的公开仓库地址
-- [ ] `email` 换成真实邮箱
+- [x] `metadata.txt` 里 `repository` / `tracker` / `homepage` 指向公开仓库 `Aky456/lesson_scribe`
+- [x] `email` 已填真实邮箱并在插件站完成验证
 - [x] `experimental=False`（设为 True 时用户必须在插件管理器里勾「显示实验性插件」才能搜到，容易漏）
-- [ ] 提升 `version`，每次上传必须是没发布过的新版本号
-- [ ] 确认 zip 里只有一个顶层目录 `lesson_scribe/`（`build.py` 已自动校验）
-- [ ] 包体小于 25 MB，且不含 `__pycache__`、`.git`、二进制文件
+- [ ] 提升 `version`，每次上传必须是没发布过的新版本号（**已发布 1.0.3，下一个必须是 1.0.4**）
+- [x] 确认 zip 里只有一个顶层目录 `lesson_scribe/`（`build.py` 已自动校验）
+- [x] 包体小于 25 MB，且不含 `__pycache__`、`.git`、二进制文件
 
-投稿入口：<https://plugins.qgis.org/plugins/add/>（用 OSGeo 账号登录，账号在 <https://id.osgeo.org/ldap/create> 注册）
+投稿入口：<https://plugins.qgis.org/plugins/add/>，已支持 **Sign in with GitHub** 登录，不需要 OSGeo 账号。
+发新版本走 <https://plugins.qgis.org/plugins/lesson_scribe/version/add/>。
+
+⚠️ 上传前先跑一遍三项扫描，官网的阻断层就是它们，而且**不过滤低危**，命中一条就整版 Blocked：
+
+```bat
+bandit -r lesson_scribe -f json --quiet
+detect-secrets scan --all-files --exclude-files "metadata\.txt" lesson_scribe
+flake8 --max-line-length=120 lesson_scribe
+```
 
 ## 已知边界
 
 - 只记录处理工具箱跑的算法，控制台与批处理不记录（见上表）
-- 讲义是中文文案 + 中文讲解；QGIS 界面为英文时参数名会显示英文
+- 讲义文案跟随导出时的语言；但**图层名、你自己写的标记文字**保持原样，不会被翻译
+- 英文模式下，QGIS 内置的算法标题与参数名若在中文 QGIS 中录制，会回退成键名（如 `INPUT`）
 - 不支持再次编辑已导出的讲义（HTML 是最终产物）
 
 ## 许可

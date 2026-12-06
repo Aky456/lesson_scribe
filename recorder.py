@@ -4,7 +4,7 @@
 from qgis.core import Qgis, QgsProject
 from qgis.PyQt.QtCore import QBuffer, QIODevice, QObject, Qt, QTimer, pyqtSignal
 
-from . import humanize
+from . import humanize, i18n
 from .collector import HistoryCollector
 from .session import Session, Step
 
@@ -69,10 +69,12 @@ class Recorder(QObject):
     # ---------------------------------------------------------------- state
     def start(self):
         self.session.start()
+        # Empty strings, not Chinese placeholders: the exporter decides how to
+        # label a missing project or CRS, and that label changes with language.
         self.session.meta = {
             "qgis_version": Qgis.QGIS_VERSION,
-            "project": QgsProject.instance().fileName() or "(未保存工程)",
-            "crs": QgsProject.instance().crs().authid() or "未知",
+            "project": QgsProject.instance().fileName() or "",
+            "crs": QgsProject.instance().crs().authid() or "",
         }
         self._snapshots = 0
         self.history.start()
@@ -145,11 +147,11 @@ class Recorder(QObject):
         """
         try:
             name = layer.name()
-            crs = layer.crs().authid() or "未知坐标系"
+            crs = layer.crs().authid() or i18n.tr("layer.unknown_crs")
             source = layer.source().split("|")[0]
         except (AttributeError, RuntimeError):
             return None
-        text = "加载图层 {}（{}）".format(name, crs)
+        text = i18n.tr("layer.loaded", name, crs)
         return Step(_now(), "数据", text, "OK",
                     {"layer": name, "crs": crs, "source": source})
 
@@ -160,14 +162,18 @@ class Recorder(QObject):
             try:
                 kind, text, state, raw = humanize.describe_entry(entry)
             except Exception as exc:  # never let one bad entry kill the timer
-                self._emit(Step(_now(), "处理", "无法解析的一步（{}）".format(exc),
+                self._emit(Step(_now(), "处理", i18n.tr("parse.failed", exc),
                                 "错误", {}))
                 continue
             self._emit(Step(_now(), kind, text, state, raw), snapshot=True)
 
     def mark(self, text):
-        text = (text or "").strip() or "（未填写说明）"
-        self._emit(Step(_now(), "标记", text, "OK", {}), snapshot=False)
+        # The typed note is kept verbatim in ``raw`` so a language switch can
+        # still find it, and only the placeholder is ever translated.
+        note = (text or "").strip()
+        shown = note or i18n.tr("mark.empty")
+        self._emit(Step(_now(), "标记", shown, "OK", {"note": note}),
+                   snapshot=False)
 
     # ------------------------------------------------------------ snapshots
     def _emit(self, step, snapshot=False):

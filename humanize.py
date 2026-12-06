@@ -26,6 +26,8 @@ from qgis.core import (
     QgsProject,
 )
 
+from . import glossary, i18n
+
 _ALG_CACHE = {}
 _MAX_ROW_CHARS = 90
 _MAX_REPRO_ITEMS = 40
@@ -62,7 +64,7 @@ def _error_summary(log_text):
         flat = line.strip()
         if flat and any(m in flat.lower() for m in _ERROR_MARKERS):
             return flat[:200]
-    return "算法执行失败"
+    return i18n.tr("alg.failed")
 
 
 def _param_rank(item):
@@ -94,7 +96,7 @@ def format_value(param_def, raw):
     if raw is None:
         return ""
     if isinstance(raw, bool):
-        return "是" if raw else "否"
+        return i18n.tr("bool.yes") if raw else i18n.tr("bool.no")
 
     # Enum: the history stores the index, the UI shows the option text.
     if isinstance(param_def, QgsProcessingParameterEnum) and isinstance(raw, int):
@@ -106,7 +108,7 @@ def format_value(param_def, raw):
             return options[raw]
 
     if isinstance(raw, QgsCoordinateReferenceSystem):
-        return raw.authid() or raw.description() or "未知坐标系"
+        return raw.authid() or raw.description() or i18n.tr("layer.unknown_crs")
 
     if isinstance(raw, str):
         # The single most important translation: layer uuid -> layer name.
@@ -119,7 +121,7 @@ def format_value(param_def, raw):
 
     if isinstance(raw, (list, tuple)):
         parts = [format_value(None, v) for v in raw[:3]]
-        text = "、".join(p for p in parts if p)
+        text = i18n.tr("list.sep").join(p for p in parts if p)
         if len(raw) > 3:
             text += "…"
         return text
@@ -161,7 +163,7 @@ def _py_literal(value):
     try:
         return repr(str(value))
     except Exception:
-        return "'(无法序列化)'"
+        return "'{}'".format(i18n.tr("value.unserializable"))
 
 
 def build_repro(alg_id, params):
@@ -179,7 +181,7 @@ def build_repro(alg_id, params):
         if name:
             counter += 1
             var = "layer_{}".format(counter)
-            setup.append("# {}：{}".format(key, name))
+            setup.append(i18n.tr("repro.comment_layer", key, name))
             setup.append(
                 "{} = QgsProject.instance().mapLayersByName({})[0]".format(
                     var, _py_literal(name))
@@ -190,13 +192,74 @@ def build_repro(alg_id, params):
 
     lines = ["import processing", "from qgis.core import QgsProject", ""]
     if setup:
-        lines.append("# 输入图层按当时的名字取回；若工程里已没有，请改成实际路径")
+        lines.append(i18n.tr("repro.setup_note"))
         lines.extend(setup)
         lines.append("")
     lines.append(
         'processing.run("{}", {{{}}})'.format(alg_id, ", ".join(call))
     )
     return "\n".join(lines)
+
+
+def _clip(text):
+    """Cut an over-long panel sentence, keeping the ellipsis inside the budget."""
+    if len(text) > _MAX_ROW_CHARS:
+        return text[:_MAX_ROW_CHARS - 1] + "…"
+    return text
+
+
+def _has_cjk(text):
+    """True when the string contains Chinese characters."""
+    return any("\u4e00" <= ch <= "\u9fff" for ch in text or "")
+
+
+def display_label(item):
+    """Parameter label to print, in the active language.
+
+    QGIS reports ``description()`` in *its own* interface language, so a step
+    recorded on a Chinese QGIS stores Chinese labels in ``raw``. An English
+    handout that reads "输入图层 主干道" defeats the point, so when English is
+    active and the stored label is Chinese we fall back to the canonical
+    parameter key ("INPUT"), which is what QGIS itself calls it.
+    """
+    label = item.get("label") or item.get("key") or ""
+    if i18n.is_english() and _has_cjk(label):
+        return item.get("key") or label
+    return label
+
+
+def display_value(item):
+    """Parameter value to print, in the active language.
+
+    Only booleans need work: ``format_value`` turned True into "是" while the
+    step was recorded, and ``item["raw"]`` kept the original flag, so a step
+    captured in Chinese can still read "Yes" in an English handout.
+    """
+    value = item.get("value")
+    if value is None or value == "":
+        return ""
+    flag = item.get("raw")
+    if isinstance(flag, bool):
+        return i18n.tr("bool.yes" if flag else "bool.no")
+    if value == "是":
+        return i18n.tr("bool.yes")
+    if value == "否":
+        return i18n.tr("bool.no")
+    return value
+
+
+def _row_text(title, detailed, error, max_params=3):
+    """One panel sentence: title, a few parameters, a total, a failure mark."""
+    shown = detailed[:max_params]
+    text = title
+    if shown:
+        text += " · " + " · ".join(
+            "{} {}".format(display_label(p), display_value(p)) for p in shown)
+    if len(detailed) > len(shown):
+        text += " · " + i18n.tr("param.more", len(detailed))
+    if error:
+        text += " · " + i18n.tr("step.failed")
+    return _clip(text)
 
 
 # ------------------------------------------------------------------- main entry
@@ -215,7 +278,10 @@ def describe_entry(entry, max_params=3):
             title = alg_id
     else:
         # Unknown algorithm (third-party provider not loaded): keep it honest.
-        title = alg_id.split(":")[-1] if alg_id else "未知处理"
+        title = alg_id.split(":")[-1] if alg_id else i18n.tr("alg.unknown")
+    # An English handout must not be titled "缓冲区" just because QGIS itself
+    # runs in Chinese, so our own short name wins over the recorded one.
+    title = glossary.algorithm_name(alg_id, title)
 
     defs = {}
     if alg is not None:
@@ -248,21 +314,8 @@ def describe_entry(entry, max_params=3):
         })
 
     detailed.sort(key=_param_rank)
-    shown = detailed[:max_params]
-    text = title
-    if shown:
-        text += " · " + " · ".join(
-            "{} {}".format(p["label"], p["value"]) for p in shown)
-    if len(detailed) > len(shown):
-        text += " · 共 {} 项参数".format(len(detailed))
-    if len(text) > _MAX_ROW_CHARS:
-        text = text[:_MAX_ROW_CHARS - 1] + "…"
-
     error = _error_summary(data.get("log"))
-    if error:
-        text += " · 执行失败"
-        if len(text) > _MAX_ROW_CHARS:
-            text = text[:_MAX_ROW_CHARS - 1] + "…"
+    text = _row_text(title, detailed, error, max_params)
 
     raw = {
         "algorithm_id": alg_id,
@@ -271,8 +324,65 @@ def describe_entry(entry, max_params=3):
         "timestamp": str(getattr(entry, "timestamp", "")),
         "params": detailed,
         "parameters": {p["label"]: p["value"] for p in detailed},
+        "params_raw": _plain_params(params),
         "python_command": data.get("python_command", ""),
         "repro": build_repro(alg_id, params),
         "error": error,
     }
     return "处理", text, ("错误" if error else "OK"), raw
+
+
+# ------------------------------------------------ rebuilding after a switch
+_MARK_PLACEHOLDERS = ("（未填写说明）", "(no note)")
+_UNKNOWN_CRS = ("", "未知坐标系", "unknown CRS")
+
+
+def _plain_params(params):
+    """Only the values that survive a round trip and can rebuild a snippet."""
+    out = {}
+    for key, value in (params or {}).items():
+        if value is None or isinstance(value, (str, int, float, bool)):
+            out[key] = value
+    return out
+
+
+def rebuild_text(step):
+    """Re-express an already recorded step in the active language.
+
+    Switching the panel to English must not leave Chinese sentences sitting
+    above the English ones, so each sentence is rebuilt from ``Step.raw``: the
+    parameter list, the layer name and the error text are all still in there.
+    Returns ``None`` when there is nothing to rebuild - a note the user typed is
+    their own words and must survive the switch untouched.
+    """
+    raw = getattr(step, "raw", None) or {}
+    if not isinstance(raw, dict):
+        raw = {}
+
+    if raw.get("algorithm_id") or raw.get("algorithm_title"):
+        alg_id = raw.get("algorithm_id") or ""
+        plain = raw.get("params_raw")
+        if plain:
+            # The snippet carries comments in the recording language
+            # ("# 输入图层按当时的名字取回"); regenerate it so an English handout
+            # does not ship Chinese code comments.
+            raw["repro"] = build_repro(alg_id, plain)
+        title = raw.get("algorithm_title") or i18n.tr("alg.unknown")
+        return _row_text(title_for(title, alg_id), raw.get("params") or [],
+                         raw.get("error"))
+
+    if raw.get("layer"):
+        crs = raw.get("crs") or ""
+        if crs in _UNKNOWN_CRS:
+            crs = i18n.tr("layer.unknown_crs")
+        return _clip(i18n.tr("layer.loaded", raw.get("layer"), crs))
+
+    if getattr(step, "kind", "") == "标记":
+        if getattr(step, "text", "") in _MARK_PLACEHOLDERS:
+            return i18n.tr("mark.empty")
+    return None
+
+
+def title_for(recorded, alg_id):
+    """The algorithm name to show: our English name wins while English is on."""
+    return glossary.algorithm_name(alg_id, recorded)

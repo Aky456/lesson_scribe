@@ -1,8 +1,8 @@
 [general]
 name=LessonScribe
 description=Record your QGIS workflow and turn it into a readable lesson handout
-about=LessonScribe watches what you do in QGIS (algorithms, layers, manual notes) and rewrites it as a step-by-step handout. Start recording, run your analysis, then export a single-file HTML handout where every processing step carries its full parameter table, a plain-language explanation, the usual pitfall, a canvas screenshot and a Python snippet that reproduces it. Handouts print cleanly on A4 and need no external assets. The plugin only writes the handout file you choose, starts no external programs and makes no network requests.
-version=1.0.3
+about=LessonScribe watches what you do in QGIS (algorithms, layers, manual notes) and rewrites it as a step-by-step handout. Start recording, run your analysis, then export a single-file HTML handout where every processing step carries its full parameter table, a plain-language explanation, the usual pitfall, a canvas screenshot and a Python snippet that reproduces it. Handouts print cleanly on A4 and need no external assets. The interface and the handouts are bilingual: Chinese and English, switchable from the panel with one button, and the choice is remembered. Notes for 25 common algorithms are written in both languages. The plugin only writes the handout file you choose, starts no external programs and makes no network requests.
+version=1.0.4
 qgisMinimumVersion=3.34
 qgisMaximumVersion=4.99
 author=Zhou Yuqi
@@ -19,8 +19,9 @@ experimental=False
 deprecated=False
 hasProcessingProvider=no
 server=False
-changelog=1.0.3: security scan fix - removed all try/except/pass and try/except/continue blocks so the plugin reports zero Bandit findings (B110/B112) and can pass validation
-      1.0.2: keep the recording when the save dialog is cancelled, offer 继续录制 after a stop, and detect failed algorithms so the handout marks them in red
+changelog=1.0.4: bilingual interface and bilingual handouts (Chinese/English, one-button switch that also re-renders steps already recorded); English names for the 25 documented algorithms; a fresh recording now clears the previous rows from the panel
+      1.0.3: security scan fix - removed all try/except/pass and try/except/continue blocks so the plugin reports zero Bandit findings (B110/B112) and can pass validation
+      1.0.2: keep the recording when the save dialog is cancelled, offer a resume option after a stop, and detect failed algorithms so the handout marks them in red
       1.0.1: ask before starting a new recording that would discard an unexported session
       1.0.0: HTML handout export with parameter tables, teaching notes, screenshots and reproducible scripts
       0.2.0: processing history and layer collector, live step list, session export

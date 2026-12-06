@@ -29,7 +29,7 @@ from qgis.PyQt.QtWidgets import (
     QWidget,
 )
 
-from . import PLUGIN_VERSION, exporter
+from . import PLUGIN_VERSION, exporter, humanize, i18n
 from . import recorder as rec
 from .recorder import Recorder
 
@@ -92,19 +92,25 @@ def _attempt(func, *args):
 class LessonScribeDock(QgsDockWidget):
     """The side panel. One row per recorded step."""
 
+    # COLUMNS keeps the historical Chinese labels for callers that only need
+    # the shape; what the user sees comes from COLUMN_KEYS at paint time.
     COLUMNS = ("时间", "类型", "步骤", "状态")
+    COLUMN_KEYS = ("col.time", "col.kind", "col.text", "col.state")
 
     def __init__(self, iface, recorder, parent=None):
         super().__init__(parent or iface.mainWindow())
         self.iface = iface
         self.recorder = recorder
         self.setObjectName("LessonScribeDock")
-        self.setWindowTitle("LessonScribe - 讲义笔")
         self.setMinimumWidth(400)
         self._saved_count = 0  # steps already written out, so a fresh recording may clear them
+        # The hint line is state dependent, so its key is remembered and
+        # re-rendered whenever the language changes.
+        self._hint_key = "hint.init"
+        self._hint_args = ()
         self._build_ui()
         self._wire()
-        self._refresh_buttons()
+        self._refresh_labels()
 
     # ------------------------------------------------------------------ ui
     def _build_ui(self):
@@ -113,14 +119,20 @@ class LessonScribeDock(QgsDockWidget):
         outer.setContentsMargins(10, 10, 10, 10)
         outer.setSpacing(8)
 
-        title = QLabel(
-            "<b>LessonScribe</b> &nbsp;<span style='color:#7a8494'>v{}</span>".format(
-                PLUGIN_VERSION
-            )
-        )
-        outer.addWidget(title)
+        # Title row carries the language switch: a teacher demonstrating the
+        # bilingual handout needs it one click away, not buried in a menu.
+        top = QHBoxLayout()
+        top.setSpacing(4)
+        top.setContentsMargins(0, 0, 0, 0)
+        self.title_label = QLabel()
+        self.btn_lang = QPushButton()
+        self.btn_lang.setFixedSize(34, 22)
+        top.addWidget(self.title_label)
+        top.addStretch(1)
+        top.addWidget(self.btn_lang)
+        outer.addLayout(top)
 
-        self.hint = QLabel("点「开始录制」，之后的操作会自动出现在下面。")
+        self.hint = QLabel()
         self.hint.setWordWrap(True)
         self.hint.setStyleSheet("color:#5a6880;")
         outer.addWidget(self.hint)
@@ -132,18 +144,18 @@ class LessonScribeDock(QgsDockWidget):
 
         buttons = QHBoxLayout()
         buttons.setSpacing(5)
-        self.btn_start = QPushButton("开始录制")
-        self.btn_mark = QPushButton("插入标记")
-        self.btn_pause = QPushButton("暂停")
-        self.btn_export = QPushButton("导出讲义")
+        self.btn_start = QPushButton()
+        self.btn_mark = QPushButton()
+        self.btn_pause = QPushButton()
+        self.btn_export = QPushButton()
         for btn in (self.btn_start, self.btn_mark, self.btn_pause, self.btn_export):
             btn.setMinimumHeight(28)
             btn.setMinimumWidth(78)
             buttons.addWidget(btn)
         outer.addLayout(buttons)
 
-        self.table = QTableWidget(0, len(self.COLUMNS))
-        self.table.setHorizontalHeaderLabels(self.COLUMNS)
+        self.table = QTableWidget(0, len(self.COLUMN_KEYS))
+        self.table.setHorizontalHeaderLabels(self._columns())
         self.table.verticalHeader().setVisible(False)
         self.table.setSelectionBehavior(SELECT_ROWS)
         self.table.setEditTriggers(NO_EDIT)
@@ -154,11 +166,51 @@ class LessonScribeDock(QgsDockWidget):
         self.table.setWordWrap(False)
         outer.addWidget(self.table, 1)
 
-        self.status = QLabel("就绪 · 未开始录制")
+        self.status = QLabel()
         self.status.setStyleSheet("color:#7a8494; font-size:11px;")
         outer.addWidget(self.status)
 
         self.setWidget(root)
+
+    def _columns(self):
+        return tuple(i18n.tr(key) for key in self.COLUMN_KEYS)
+
+    def _refresh_labels(self):
+        """Re-apply every display string for the active language."""
+        self.setWindowTitle(i18n.tr("app.title"))
+        self.title_label.setText(
+            "<b>LessonScribe</b> &nbsp;<span style='color:#7a8494'>v{}</span>".format(
+                PLUGIN_VERSION))
+        self.table.setHorizontalHeaderLabels(self._columns())
+        self.btn_lang.setText(i18n.tr("lang.switch"))
+        self.btn_lang.setToolTip(i18n.tr("lang.tip"))
+        self.btn_mark.setText(i18n.tr("btn.mark"))
+        self.btn_export.setText(i18n.tr("btn.export"))
+        self._refresh_buttons()
+        self._refresh_status()
+        self._set_hint(self._hint_key, *self._hint_args)
+
+    def _set_hint(self, key, *args):
+        """Set the hint line by key so a language switch can rebuild it."""
+        self._hint_key = key
+        self._hint_args = args
+        self.hint.setText(i18n.tr(key, *args))
+
+    def _refresh_status(self):
+        state = self.recorder.state
+        count = len(self.recorder.session)
+        if state == rec.RECORDING:
+            self.status.setText(i18n.tr("status.recording", count))
+            self.status.setStyleSheet("color:#1f7a5c; font-size:11px;")
+        elif state == rec.PAUSED:
+            self.status.setText(i18n.tr("status.paused", count))
+            self.status.setStyleSheet("color:#b4762a; font-size:11px;")
+        elif count:
+            self.status.setText(i18n.tr("status.ready", count))
+            self.status.setStyleSheet("color:#7a8494; font-size:11px;")
+        else:
+            self.status.setText(i18n.tr("status.idle"))
+            self.status.setStyleSheet("color:#7a8494; font-size:11px;")
 
     def _wire(self):
         self.recorder.step_added.connect(self._on_step)
@@ -167,10 +219,34 @@ class LessonScribeDock(QgsDockWidget):
         self.btn_mark.clicked.connect(self._insert_mark)
         self.btn_pause.clicked.connect(self._toggle_pause)
         self.btn_export.clicked.connect(self._export)
+        self.btn_lang.clicked.connect(self._toggle_language)
+
+    def _toggle_language(self):
+        """Switch the whole panel and re-render what is already on screen."""
+        i18n.toggle_language()
+        self._relabel_steps()
+        self._refresh_labels()
+
+    def _relabel_steps(self):
+        """Rebuild the table so finished rows match the new language.
+
+        Without this a teacher who flips to English mid-demo keeps Chinese
+        sentences in the panel while the buttons turn English - the worst of
+        both. Rows are rebuilt from ``Step.raw``; a note the user typed is left
+        exactly as written.
+        """
+        steps = self.recorder.session.steps
+        self.table.setRowCount(0)
+        for step in steps:
+            rebuilt = humanize.rebuild_text(step)
+            if rebuilt:
+                step.text = rebuilt
+            self.add_step(step.time, i18n.kind_label(step.kind),
+                          step.text, step.state)
 
     # --------------------------------------------------------------- slots
     def _on_step(self, step):
-        self.add_step(step.time, step.kind, step.text, step.state)
+        self.add_step(step.time, i18n.kind_label(step.kind), step.text, step.state)
 
     def add_step(self, time_text, kind, text, state="OK"):
         """Append one row: the single output API of the panel."""
@@ -185,15 +261,7 @@ class LessonScribeDock(QgsDockWidget):
 
     def _on_state(self, state, count):
         self._refresh_buttons()
-        if state == rec.RECORDING:
-            self.status.setText("录制中 · 已记录 {} 步".format(count))
-            self.status.setStyleSheet("color:#1f7a5c; font-size:11px;")
-        elif state == rec.PAUSED:
-            self.status.setText("已暂停 · 已记录 {} 步".format(count))
-            self.status.setStyleSheet("color:#b4762a; font-size:11px;")
-        else:
-            self.status.setText("就绪 · 已记录 {} 步".format(count))
-            self.status.setStyleSheet("color:#7a8494; font-size:11px;")
+        self._refresh_status()
 
     def _refresh_buttons(self):
         state = self.recorder.state
@@ -201,10 +269,10 @@ class LessonScribeDock(QgsDockWidget):
         paused = state == rec.PAUSED
         if state == rec.IDLE:
             pending = (0 < len(self.recorder.session) != self._saved_count)
-            self.btn_start.setText("继续录制" if pending else "开始录制")
+            self.btn_start.setText(i18n.tr("btn.resume" if pending else "btn.start"))
         else:
-            self.btn_start.setText("停止录制")
-        self.btn_pause.setText("继续" if paused else "暂停")
+            self.btn_start.setText(i18n.tr("btn.stop"))
+        self.btn_pause.setText(i18n.tr("btn.unpause" if paused else "btn.pause"))
         self.btn_pause.setEnabled(recording or paused)
         self.btn_mark.setEnabled(recording or paused)
         self.btn_export.setEnabled(len(self.recorder.session) > 0)
@@ -214,24 +282,25 @@ class LessonScribeDock(QgsDockWidget):
         if self.recorder.state == rec.IDLE:
             intent = self._start_intent()
             if intent == "cancel":
-                self._message("已取消，当前 {} 步记录仍保留".format(
-                    len(self.recorder.session)))
+                self._message(i18n.tr("msg.cancelled", len(self.recorder.session)))
                 return
             if intent == "continue":
                 self.recorder.resume_session()
-                self.hint.setText(
-                    "继续录制：前面 {} 步都保留，接着往下做就行。".format(
-                        len(self.recorder.session)))
-                self._message("已继续录制")
+                self._set_hint("hint.continued", len(self.recorder.session))
+                self._message(i18n.tr("msg.continued"))
             else:
+                # A fresh session starts from nothing, so the old rows must go;
+                # otherwise new steps pile up under a stale timeline.
+                self.table.setRowCount(0)
                 self.recorder.start()
-                self.hint.setText("正在录制：在 QGIS 里正常做你的操作就行，不用回来点任何东西。")
-                self._message("已开始录制")
+                self._set_hint("hint.recording")
+                self._message(i18n.tr("msg.started"))
         else:
             self.recorder.stop()
-            self.hint.setText("已停止。点「导出讲义」生成网页版讲义；点「继续录制」可以接着记。")
-            self._message("已停止录制，共 {} 步".format(len(self.recorder.session)))
+            self._set_hint("hint.stopped")
+            self._message(i18n.tr("msg.stopped", len(self.recorder.session)))
         self._refresh_buttons()
+        self._refresh_status()
 
     def _start_intent(self):
         """Decide what the start button means: 'new', 'continue' or 'cancel'.
@@ -248,14 +317,12 @@ class LessonScribeDock(QgsDockWidget):
     def _ask_continue(self, count):
         """Three-way question. Separate method so tests can bypass the dialog."""
         box = QMessageBox(self)
-        box.setWindowTitle("接着录，还是重新开始？")
-        box.setText("当前有 {} 步记录还没有导出。".format(count))
-        box.setInformativeText(
-            "「继续录制」：保留这 {0} 步，接着往后记\n"
-            "「重新开始」：清空这 {0} 步，从第 1 步重新录".format(count))
-        b_continue = box.addButton("继续录制", _role("AcceptRole"))
-        b_new = box.addButton("重新开始", _role("DestructiveRole"))
-        b_cancel = box.addButton("取消", _role("RejectRole"))
+        box.setWindowTitle(i18n.tr("ask.title"))
+        box.setText(i18n.tr("ask.text", count))
+        box.setInformativeText(i18n.tr("ask.info", count))
+        b_continue = box.addButton(i18n.tr("ask.continue"), _role("AcceptRole"))
+        b_new = box.addButton(i18n.tr("ask.new"), _role("DestructiveRole"))
+        b_cancel = box.addButton(i18n.tr("ask.cancel"), _role("RejectRole"))
         box.setDefaultButton(b_continue)
         # Qt5 has setEscapeButton; if the binding lacks it the default button
         # already handles Esc, so leaving the escape button unset is fine.
@@ -276,15 +343,16 @@ class LessonScribeDock(QgsDockWidget):
         self._refresh_buttons()
 
     def _insert_mark(self):
-        text, ok = QInputDialog.getText(self, "插入标记", "这一步要注意什么？")
+        text, ok = QInputDialog.getText(self, i18n.tr("mark.title"),
+                                        i18n.tr("mark.label"))
         if ok:
             self.recorder.mark(text)
-            self._message("已插入标记")
+            self._message(i18n.tr("msg.marked"))
 
     def _export(self):
         session = self.recorder.session
         if len(session) == 0:
-            self._message("还没有记录到任何步骤")
+            self._message(i18n.tr("msg.nothing"))
             return
 
         # Ask for the destination *before* touching the recording state. The
@@ -293,8 +361,7 @@ class LessonScribeDock(QgsDockWidget):
         base = QgsProject.instance().homePath() or os.path.expanduser("~")
         default = os.path.join(base, exporter.default_filename(session))
         path, selected = QFileDialog.getSaveFileName(
-            self, "导出讲义", default,
-            "讲义网页 (*.html);;会话数据 (*.json)")
+            self, i18n.tr("export.title"), default, i18n.tr("export.filter"))
         if not path:
             return
 
@@ -322,20 +389,20 @@ class LessonScribeDock(QgsDockWidget):
             else:
                 exporter.export(session, path)
         except Exception as exc:
-            self._message("导出失败：{}".format(exc), error=True)
+            self._message(i18n.tr("msg.export_failed", exc), error=True)
             if stopped:
-                self.hint.setText("导出失败，但已停止录制。记录还在面板里，可以再导出一次。")
+                self._set_hint("hint.export_failed")
             return
 
         # The steps are safely on disk now, so a new recording may clear them
         # without asking (see _start_intent).
         self._saved_count = len(session)
 
-        prefix = "已停止录制并导出" if stopped else "已导出"
+        prefix = i18n.tr("msg.prefix_stopped" if stopped else "msg.prefix_done")
         if ext_label == "json":
-            self.hint.setText("{}。下次可以把它载入回来继续整理。".format(prefix))
+            self._set_hint("hint.exported_json", prefix)
         else:
-            self.hint.setText("{}。讲义的每一页都有参数、说明和可复现代码。".format(prefix))
+            self._set_hint("hint.exported_html", prefix)
         self._message_with_open("{} {}".format(prefix, os.path.basename(path)), path)
 
     # ------------------------------------------------------------- feedback
@@ -349,7 +416,7 @@ class LessonScribeDock(QgsDockWidget):
         try:
             bar = self.iface.messageBar()
             widget = bar.createMessage("LessonScribe", text)
-            button = QPushButton("打开")
+            button = QPushButton(i18n.tr("btn.open"))
             button.setFlat(True)
             button.clicked.connect(
                 lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(path)))
@@ -376,7 +443,7 @@ class LessonScribePlugin:
         self.action = QAction(icon, self.MENU_TITLE, self.iface.mainWindow())
         self.action.setCheckable(True)
         self.action.setChecked(False)
-        self.action.setStatusTip("打开讲义笔面板")
+        self.action.setStatusTip(i18n.tr("action.tip"))
         self.action.triggered.connect(self.run)
 
         self.iface.addToolBarIcon(self.action)
