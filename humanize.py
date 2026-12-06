@@ -65,7 +65,6 @@ def _error_summary(log_text):
     return "算法执行失败"
 
 
-
 def _param_rank(item):
     key = item.get("key")
     if key == "OUTPUT":
@@ -101,10 +100,10 @@ def format_value(param_def, raw):
     if isinstance(param_def, QgsProcessingParameterEnum) and isinstance(raw, int):
         try:
             options = param_def.options()
-            if 0 <= raw < len(options):
-                return options[raw]
-        except Exception:
-            pass
+        except (AttributeError, RuntimeError):
+            options = []
+        if 0 <= raw < len(options):
+            return options[raw]
 
     if isinstance(raw, QgsCoordinateReferenceSystem):
         return raw.authid() or raw.description() or "未知坐标系"
@@ -138,10 +137,10 @@ def _layer_name(value):
         return None
     try:
         layer = QgsProject.instance().mapLayer(value)
-        if layer is not None:
-            return layer.name()
-    except Exception:
-        pass
+    except (AttributeError, RuntimeError):
+        return None
+    if layer is not None:
+        return layer.name()
     return None
 
 

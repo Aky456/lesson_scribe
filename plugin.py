@@ -74,6 +74,21 @@ except AttributeError:  # pragma: no cover - older QGIS
 STATE_COLORS = {"OK": "#1f7a5c", "提示": "#b4762a", "错误": "#a32d2d"}
 
 
+def _attempt(func, *args):
+    """Call a best-effort Qt cleanup routine. True when it went through.
+
+    Used for signal disconnects and Qt5/Qt6 API probes: those raise when the
+    target was never connected or the method is missing, which is not an
+    error worth reporting. Returning a flag keeps the call site honest
+    instead of swallowing the exception into a bare `pass`.
+    """
+    try:
+        func(*args)
+        return True
+    except (AttributeError, TypeError, RuntimeError):
+        return False
+
+
 class LessonScribeDock(QgsDockWidget):
     """The side panel. One row per recorded step."""
 
@@ -242,10 +257,9 @@ class LessonScribeDock(QgsDockWidget):
         b_new = box.addButton("重新开始", _role("DestructiveRole"))
         b_cancel = box.addButton("取消", _role("RejectRole"))
         box.setDefaultButton(b_continue)
-        try:
-            box.setEscapeButton(b_cancel)
-        except Exception:  # pragma: no cover
-            pass
+        # Qt5 has setEscapeButton; if the binding lacks it the default button
+        # already handles Esc, so leaving the escape button unset is fine.
+        _attempt(box.setEscapeButton, b_cancel)
         box.exec_()
         clicked = box.clickedButton()
         if clicked is b_continue:
@@ -375,17 +389,14 @@ class LessonScribePlugin:
                 menu.addAction(self.action)
                 self._menu = menu
                 return
-        except Exception:
-            pass
+        except (AttributeError, RuntimeError):
+            self._menu = None
         if hasattr(self.iface, "addPluginToMenu"):
             self.iface.addPluginToMenu(self.MENU_TITLE, self.action)
 
     def _remove_from_menu(self):
         if self._menu is not None:
-            try:
-                self._menu.removeAction(self.action)
-            except Exception:
-                pass
+            _attempt(self._menu.removeAction, self.action)
             self._menu = None
         elif hasattr(self.iface, "removePluginMenu"):
             self.iface.removePluginMenu(self.MENU_TITLE, self.action)
@@ -396,16 +407,10 @@ class LessonScribePlugin:
         if self.action is not None:
             self.iface.removeToolBarIcon(self.action)
             self._remove_from_menu()
-            try:
-                self.action.triggered.disconnect()
-            except Exception:
-                pass
+            _attempt(self.action.triggered.disconnect)
             self.action = None
         if self.dock is not None:
-            try:
-                self.dock.visibilityChanged.disconnect()
-            except Exception:
-                pass
+            _attempt(self.dock.visibilityChanged.disconnect)
             self.iface.removeDockWidget(self.dock)
             self.dock.deleteLater()
             self.dock = None

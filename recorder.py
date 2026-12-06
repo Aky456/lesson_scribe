@@ -36,6 +36,20 @@ def _now():
     return datetime.now().strftime("%H:%M")
 
 
+def _attempt(func, *args):
+    """Call a best-effort Qt routine. True when it went through.
+
+    Signal disconnects raise when the slot was never connected; that is not an
+    error worth reporting, but returning a flag keeps the call site explicit
+    instead of hiding the exception behind a bare `pass`.
+    """
+    try:
+        func(*args)
+        return True
+    except (AttributeError, TypeError, RuntimeError):
+        return False
+
+
 class Recorder(QObject):
     """One recording session. The UI only ever sees ``step_added``."""
 
@@ -112,26 +126,32 @@ class Recorder(QObject):
             project.layersAdded.connect(self._on_layers_added)
             self._layers_hooked = True
         elif not on and self._layers_hooked:
-            try:
-                project.layersAdded.disconnect(self._on_layers_added)
-            except Exception:
-                pass
+            _attempt(project.layersAdded.disconnect, self._on_layers_added)
             self._layers_hooked = False
 
     def _on_layers_added(self, layers):
         if self.state != RECORDING:
             return
         for layer in layers:
-            try:
-                crs = layer.crs().authid() or "未知坐标系"
-                source = layer.source().split("|")[0]
-                text = "加载图层 {}（{}）".format(layer.name(), crs)
-                self._emit(Step(_now(), "数据", text, "OK",
-                                {"layer": layer.name(), "crs": crs,
-                                 "source": source}),
-                           snapshot=True)
-            except Exception:
-                continue
+            step = self._describe_layer(layer)
+            if step is not None:
+                self._emit(step, snapshot=True)
+
+    def _describe_layer(self, layer):
+        """Turn a freshly added layer into a Step; None when it cannot be read.
+
+        A layer with a broken data source must not abort the whole batch, so
+        the unreadable one is skipped and the rest still get recorded.
+        """
+        try:
+            name = layer.name()
+            crs = layer.crs().authid() or "未知坐标系"
+            source = layer.source().split("|")[0]
+        except (AttributeError, RuntimeError):
+            return None
+        text = "加载图层 {}（{}）".format(name, crs)
+        return Step(_now(), "数据", text, "OK",
+                    {"layer": name, "crs": crs, "source": source})
 
     def _on_entries(self, entries):
         if self.state != RECORDING:
