@@ -1,7 +1,14 @@
 [general]
 name=LessonScribe
-description=Record your QGIS workflow and turn it into a readable lesson handout
+description=Record your QGIS workflow and turn it into a readable lesson handout (bilingual zh/en) — 记录 QGIS 操作过程，自动生成可照着做的中英双语实验讲义
 about=LessonScribe watches what you do in QGIS (algorithms, layers, manual notes) and rewrites it as a step-by-step handout. Start recording, run your analysis, then export a single-file HTML handout where every processing step carries its full parameter table, a plain-language explanation, the usual pitfall, a canvas screenshot and a Python snippet that reproduces it. Handouts print cleanly on A4 and need no external assets. The interface and the handouts are bilingual: Chinese and English, switchable from the panel with one button, and the choice is remembered. Notes for 25 common algorithms are written in both languages. The plugin only writes the handout file you choose, starts no external programs and makes no network requests.
+    中文说明：LessonScribe 在后台静默记录你在 QGIS 里的操作（处理算法、加载图层、手动标记），
+    再把它整理成一份别人能照着做的分步讲义。点「开始录制」→ 正常跑你的分析 → 点「导出讲义」，
+    得到一个单文件 HTML：每个处理步骤都带完整参数表（含每个参数的含义）、一句人话解释、
+    常见坑提示、当时的地图画布截图，以及一段能直接粘贴运行、复现这一步的 Python 代码。
+    讲义按 A4 打印排版，不依赖网络和图片文件夹。面板右上角一个按钮即可在中文 / 英文之间切换，
+    且会记住你的选择；25 个常用算法的讲解中英文各写一份，英文模式下的算法名与参数名也换成英文。
+    手机上看也正常。插件只写你亲手选中的那个讲义文件，不启动外部程序，不发起任何网络请求。
 version=1.0.4
 qgisMinimumVersion=3.34
 qgisMaximumVersion=4.99

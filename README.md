@@ -1,5 +1,14 @@
 # LessonScribe（讲义笔）
 
+**中文** · [English](README.en.md)
+
+> **EN —** Turn what you do in QGIS into a lesson handout someone else can follow. The plugin
+> records processing algorithms, layers and your own notes in the background, then exports a
+> single-file HTML handout where every step carries its full parameter table, a plain-language
+> explanation, the usual pitfall, a canvas screenshot and a runnable Python snippet. Interface
+> and handout are bilingual (Chinese / English), switched by one button in the panel.
+> Full English README: [README.en.md](README.en.md)
+
 把 QGIS 里的操作过程，自动整理成一份别人能照着做的实验讲义。
 
 学生在 QGIS 里正常做实验，插件在后台静默记录；做完点「导出讲义」，得到一个
