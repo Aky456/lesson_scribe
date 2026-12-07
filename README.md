@@ -157,7 +157,7 @@ lesson_scribe/
 - [x] `metadata.txt` 里 `repository` / `tracker` / `homepage` 指向公开仓库 `Aky456/lesson_scribe`
 - [x] `email` 已填真实邮箱并在插件站完成验证
 - [x] `experimental=False`（设为 True 时用户必须在插件管理器里勾「显示实验性插件」才能搜到，容易漏）
-- [ ] 提升 `version`，每次上传必须是没发布过的新版本号（**已发布 1.0.3，下一个必须是 1.0.4**）
+- [ ] 提升 `version`，每次上传必须是没发布过的新版本号（**已发布 1.0.4，下一个必须是 1.0.5**）
 - [x] 确认 zip 里只有一个顶层目录 `lesson_scribe/`（`build.py` 已自动校验）
 - [x] 包体小于 25 MB，且不含 `__pycache__`、`.git`、二进制文件
 

@@ -40,36 +40,22 @@ except ImportError:  # pragma: no cover - Qt5 fallback
 
 PLUGIN_DIR = os.path.dirname(__file__)
 
-try:
-    DOCK_RIGHT = Qt.DockWidgetArea.RightDockWidgetArea
-except AttributeError:  # pragma: no cover - Qt5 fallback
-    DOCK_RIGHT = Qt.RightDockWidgetArea
+# Qt6 scopes every enum inside its own type: the dock area lives on
+# Qt.DockWidgetArea instead of directly on Qt. PyQt5 5.15 already answers to the
+# scoped names and QGIS 3.34 (our minimum) ships that binding, so one spelling
+# covers both generations. A flat Qt5 fallback next to it would only make the
+# Qt6 checker report the fallback line as a defect, so there is none here.
+DOCK_RIGHT = Qt.DockWidgetArea.RightDockWidgetArea
+HEADER_STRETCH = QHeaderView.ResizeMode.Stretch
+SELECT_ROWS = QAbstractItemView.SelectionBehavior.SelectRows
+NO_EDIT = QAbstractItemView.EditTrigger.NoEditTriggers
+MESSAGE_INFO = Qgis.MessageLevel.Info
 
 
 def _role(name):
-    """QMessageBox.ButtonRole.AcceptRole on Qt6, QMessageBox.AcceptRole on Qt5."""
-    try:
-        return getattr(QMessageBox.ButtonRole, name)
-    except AttributeError:  # pragma: no cover - Qt5 fallback
-        return getattr(QMessageBox, name)
+    """Resolve a QMessageBox button role by name, e.g. 'AcceptRole'."""
+    return getattr(QMessageBox.ButtonRole, name)
 
-
-try:
-    HEADER_STRETCH = QHeaderView.ResizeMode.Stretch
-except AttributeError:  # pragma: no cover - Qt5 fallback
-    HEADER_STRETCH = QHeaderView.Stretch
-
-try:
-    SELECT_ROWS = QAbstractItemView.SelectionBehavior.SelectRows
-    NO_EDIT = QAbstractItemView.EditTrigger.NoEditTriggers
-except AttributeError:  # pragma: no cover - Qt5 fallback
-    SELECT_ROWS = QAbstractItemView.SelectRows
-    NO_EDIT = QAbstractItemView.NoEditTriggers
-
-try:
-    MESSAGE_INFO = Qgis.MessageLevel.Info
-except AttributeError:  # pragma: no cover - older QGIS
-    MESSAGE_INFO = Qgis.Info
 
 STATE_COLORS = {"OK": "#1f7a5c", "提示": "#b4762a", "错误": "#a32d2d"}
 
@@ -138,7 +124,7 @@ class LessonScribeDock(QgsDockWidget):
         outer.addWidget(self.hint)
 
         line = QFrame()
-        line.setFrameShape(QFrame.Shape.HLine if hasattr(QFrame, "Shape") else QFrame.HLine)
+        line.setFrameShape(QFrame.Shape.HLine)
         line.setStyleSheet("color:#dde4ef;")
         outer.addWidget(line)
 
@@ -327,7 +313,9 @@ class LessonScribeDock(QgsDockWidget):
         # Qt5 has setEscapeButton; if the binding lacks it the default button
         # already handles Esc, so leaving the escape button unset is fine.
         _attempt(box.setEscapeButton, b_cancel)
-        box.exec_()
+        # Qt6 dropped the trailing-underscore spelling of this slot; PyQt5 5.15
+        # answers to the plain name as well, so both bindings run this line.
+        box.exec()
         clicked = box.clickedButton()
         if clicked is b_continue:
             return "continue"

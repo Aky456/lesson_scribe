@@ -167,7 +167,7 @@ regression tests** (27 of them bilingual cases) and 22 edge-case tests, and the 
 - [x] `email` is a real address and has been verified on the plugin site
 - [x] `experimental=False` (with True, users must tick "Show experimental plugins" to find it)
 - [ ] Raise `version`; every upload must be a version that has never been published (1.0.3 is
-      published, so the next one must be 1.0.4)
+      published, so the next one must be 1.0.5)
 - [x] The zip has exactly one top-level folder `lesson_scribe/` (`build.py` verifies this)
 - [x] The package is under 25 MB and contains no `__pycache__`, `.git` or binary files
 

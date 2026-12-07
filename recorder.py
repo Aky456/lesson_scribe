@@ -8,17 +8,11 @@ from . import humanize, i18n
 from .collector import HistoryCollector
 from .session import Session, Step
 
-# Qt6 moved these out of the class namespace. The plugin advertises
-# qgisMaximumVersion=4.99, so both spellings have to resolve.
-try:
-    OPEN_WRITE_ONLY = QIODevice.OpenModeFlag.WriteOnly
-except AttributeError:  # pragma: no cover - Qt5
-    OPEN_WRITE_ONLY = QIODevice.WriteOnly
-
-try:
-    SMOOTH = Qt.TransformationMode.SmoothTransformation
-except AttributeError:  # pragma: no cover - Qt5
-    SMOOTH = Qt.SmoothTransformation
+# Qt6 moved these enums out of the class namespace into their own types. PyQt5
+# 5.15 exposes the scoped names too, so one spelling serves both generations —
+# and a short-form fallback would only be reported by the Qt6 checker.
+OPEN_WRITE_ONLY = QIODevice.OpenModeFlag.WriteOnly
+SMOOTH = Qt.TransformationMode.SmoothTransformation
 
 IDLE, RECORDING, PAUSED = "idle", "recording", "paused"
 
