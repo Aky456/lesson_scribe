@@ -119,7 +119,16 @@ _UI = {
     "state.error": ("错误", "Error"),
 
     # ------------------------------------------------------------- recording
-    "layer.loaded": ("加载图层 {}（{}）", "Loaded layer {} ({})"),
+    "layer.loaded": ("加载图层 {}（{}） · {}", "Loaded layer {} ({}) - {}"),
+    # The bracketed English term is the point: a reader working in an English
+    # QGIS has to know that "vector" is 矢量 and "raster" is 栅格.
+    "layer.type.vector": ("矢量图层（Vector）", "Vector layer"),
+    "layer.type.raster": ("栅格图层（Raster）", "Raster layer"),
+    "layer.type.pointcloud": ("点云图层（Point cloud）", "Point cloud layer"),
+    "layer.type.mesh": ("网格图层（Mesh）", "Mesh layer"),
+    "layer.type.vectortile": ("矢量瓦片（Vector tile）", "Vector tile layer"),
+    "layer.type.annotation": ("注记图层（Annotation）", "Annotation layer"),
+    "layer.type.other": ("图层（Layer）", "Layer"),
     "layer.unknown_crs": ("未知坐标系", "unknown CRS"),
     "parse.failed": ("无法解析的一步（{}）", "Unreadable step ({})"),
     "project.unsaved": ("(未保存工程)", "(unsaved project)"),
@@ -187,6 +196,10 @@ _UI = {
     "repro.setup_note": ("# 输入图层按当时的名字取回；若工程里已没有，请改成实际路径",
                          "# layers are looked up by the name they had at the time; "
                          "edit this if the layer is gone"),
+    # Not algorithm parameters: QGIS records the run-time context next to them.
+    "context.distance_units": ("距离单位", "Distance units"),
+    "context.area_units": ("面积单位", "Area units"),
+    "context.ellipsoid": ("参考椭球", "Ellipsoid"),
 }
 
 

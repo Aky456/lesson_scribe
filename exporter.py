@@ -129,6 +129,10 @@ table.params th {
 table.params td { padding: 6px 10px; border-bottom: 1px solid #edf1f7; vertical-align: top; }
 table.params tr:last-child td { border-bottom: none; }
 table.params td.k { color: #1b2838; font-weight: 600; width: 27%; }
+table.params td.k i.alt {
+  display: block; font-style: normal; font-weight: 400;
+  color: #8b97a8; font-size: 11.5px; letter-spacing: .2px; margin-top: 1px;
+}
 table.params td.v { width: 38%; word-break: break-word; }
 table.params td.n { color: #7b8798; font-size: 12px; }
 
@@ -246,10 +250,15 @@ def _param_table(detail):
     rows = []
     for item in detail:
         note = glossary.parameter_note(item.get("key"))
+        label = _e(humanize.display_label(item))
+        alt = humanize.alternate_label(item)
+        if alt:
+            # The English wording stays grey and small: it is a lookup aid, not
+            # a second column to read.
+            label += "<i class=\"alt\">{}</i>".format(_e(alt))
         rows.append(
             "<tr><td class=\"k\">{}</td><td class=\"v\">{}</td><td class=\"n\">{}</td></tr>"
-            .format(_e(humanize.display_label(item)),
-                    _e(humanize.display_value(item)), _e(note))
+            .format(label, _e(humanize.display_value(item)), _e(note))
         )
     if not rows:
         return ""
@@ -279,8 +288,9 @@ def _step_block(index, step, include_snapshots=True):
     if is_process:
         title = raw.get("algorithm_title") or step.text.split(" · ")[0]
         # QGIS reports displayName() in its own interface language, so an
-        # English handout takes our short name instead of "缓冲区".
-        title = glossary.algorithm_name(raw.get("algorithm_id"), title)
+        # English handout takes our short name instead of "缓冲区"; a Chinese
+        # handout keeps the English name beside it for the toolbox.
+        title = glossary.bilingual_name(raw.get("algorithm_id"), title)
         parts.append("<h3>{}</h3>".format(_e(title)))
         if step.state == "错误":
             parts.append(

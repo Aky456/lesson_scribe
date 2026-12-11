@@ -1,7 +1,16 @@
 # -*- coding: utf-8 -*-
 """Recorder: owns the session, listens to the collectors, emits readable steps."""
 
-from qgis.core import Qgis, QgsProject
+from qgis.core import (
+    Qgis,
+    QgsAnnotationLayer,
+    QgsMeshLayer,
+    QgsPointCloudLayer,
+    QgsProject,
+    QgsRasterLayer,
+    QgsVectorLayer,
+    QgsVectorTileLayer,
+)
 from qgis.PyQt.QtCore import QBuffer, QIODevice, QObject, Qt, QTimer, pyqtSignal
 
 from . import humanize, i18n
@@ -28,6 +37,28 @@ def _now():
     from datetime import datetime
 
     return datetime.now().strftime("%H:%M")
+
+
+def layer_kind(layer):
+    """Which QGIS menu the layer came from, as a short identifier.
+
+    "Add Vector Layer" vs "Add Raster Layer" is exactly the distinction a
+    beginner cannot guess from a Chinese handout, so the type is recorded with
+    the step and printed in both languages.
+    """
+    if isinstance(layer, QgsVectorLayer):
+        return "vector"
+    if isinstance(layer, QgsRasterLayer):
+        return "raster"
+    if isinstance(layer, QgsPointCloudLayer):
+        return "pointcloud"
+    if isinstance(layer, QgsMeshLayer):
+        return "mesh"
+    if isinstance(layer, QgsVectorTileLayer):
+        return "vectortile"
+    if isinstance(layer, QgsAnnotationLayer):
+        return "annotation"
+    return "other"
 
 
 def _attempt(func, *args):
@@ -143,11 +174,13 @@ class Recorder(QObject):
             name = layer.name()
             crs = layer.crs().authid() or i18n.tr("layer.unknown_crs")
             source = layer.source().split("|")[0]
+            kind = layer_kind(layer)
         except (AttributeError, RuntimeError):
             return None
-        text = i18n.tr("layer.loaded", name, crs)
+        text = i18n.tr("layer.loaded", name, crs, i18n.tr("layer.type." + kind))
         return Step(_now(), "数据", text, "OK",
-                    {"layer": name, "crs": crs, "source": source})
+                    {"layer": name, "crs": crs, "source": source,
+                     "layer_type": kind})
 
     def _on_entries(self, entries):
         if self.state != RECORDING:

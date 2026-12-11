@@ -9,7 +9,7 @@ about=LessonScribe watches what you do in QGIS (algorithms, layers, manual notes
     讲义按 A4 打印排版，不依赖网络和图片文件夹。面板右上角一个按钮即可在中文 / 英文之间切换，
     且会记住你的选择；25 个常用算法的讲解中英文各写一份，英文模式下的算法名与参数名也换成英文。
     手机上看也正常。插件只写你亲手选中的那个讲义文件，不启动外部程序，不发起任何网络请求。
-version=1.0.5
+version=1.0.6
 qgisMinimumVersion=3.34
 qgisMaximumVersion=4.99
 author=Zhou Yuqi
@@ -26,7 +26,8 @@ experimental=False
 deprecated=False
 hasProcessingProvider=no
 server=False
-changelog=1.0.5: Qt6 (QGIS 4) compatibility - enums are addressed through their enum types and the dialog slot uses the name Qt6 kept, so the Qt6 check on the plugin repository reports zero findings while QGIS 3.34+ runs unchanged
+changelog=1.0.6: the Python snippet in the handout now runs on QGIS 3.44+ (3.44 stores the run-time units and ellipsoid beside the algorithm inputs, so the exported processing.run() call used to fail with 'Unknown parameter'); Chinese handouts now print the English interface wording next to each step and parameter (Buffer / Input layer / Vector / Raster), so a reader working in an English QGIS can find the same field
+      1.0.5: Qt6 (QGIS 4) compatibility - enums are addressed through their enum types and the dialog slot uses the name Qt6 kept, so the Qt6 check on the plugin repository reports zero findings while QGIS 3.34+ runs unchanged
       1.0.4: bilingual interface and bilingual handouts (Chinese/English, one-button switch that also re-renders steps already recorded); English names for the 25 documented algorithms; a fresh recording now clears the previous rows from the panel
       1.0.3: security scan fix - removed all try/except/pass and try/except/continue blocks so the plugin reports zero Bandit findings (B110/B112) and can pass validation
       1.0.2: keep the recording when the save dialog is cancelled, offer a resume option after a stop, and detect failed algorithms so the handout marks them in red

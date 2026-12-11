@@ -10,6 +10,8 @@ table, a one-sentence plain-language explanation, the usual pitfall, the canvas 
 at that moment, and a Python snippet that reproduces the step. The handout prints cleanly on A4
 and needs no network and no image folder.
 
+A Chinese handout also carries the English interface wording: headings read 「缓冲区（Buffer）」, layer steps read 「矢量图层（Vector）」/「栅格图层（Raster）」, and every parameter label gets the English field name underneath, so a reader whose QGIS speaks English can still find the same control.
+
 ## Install
 
 1. Run `python build.py` to produce `lesson_scribe-<version>.zip`

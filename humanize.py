@@ -38,6 +38,18 @@ _MAX_REPRO_ITEMS = 40
 _PRIORITY = ("INPUT", "OVERLAY", "EXPRESSION", "FORMULA", "FIELD_NAME",
              "DISTANCE", "SEGMENTS", "TARGET_CRS")
 
+# QGIS 3.44 stores the run-time context beside the algorithm inputs and nests
+# the inputs themselves one level down:
+#
+#     {"area_units": "m2", "distance_units": "meters",
+#      "ellipsoid": "EPSG:1024", "inputs": {"INPUT": ..., "DISTANCE": 500}}
+#
+# Feeding that map straight back to ``processing.run`` fails with "Unknown
+# parameter: area_units", so every consumer (panel row, handout table, snippet)
+# works on the flattened inputs instead. The three context values are kept, but
+# labelled as context rather than as algorithm parameters.
+_CONTEXT_KEYS = ("distance_units", "area_units", "ellipsoid")
+
 # A QgsHistoryEntry carries no success flag, only the algorithm's own log. That
 # log is the only place a failure shows up, so the handout's "报错标红" claim
 # was silently dead until release 1.0.2: every step came out as OK.
@@ -67,10 +79,27 @@ def _error_summary(log_text):
     return i18n.tr("alg.failed")
 
 
+def split_context(params):
+    """Return (inputs, context) for a history entry's parameter map.
+
+    Older QGIS builds store the inputs flat, so the context is empty and the
+    map is returned untouched; 3.40+ wraps them as described above.
+    """
+    if not isinstance(params, dict):
+        return {}, {}
+    inner = params.get("inputs")
+    if not isinstance(inner, dict) or not inner:
+        return params, {}
+    context = {k: params[k] for k in _CONTEXT_KEYS if k in params}
+    return inner, context
+
+
 def _param_rank(item):
     key = item.get("key")
     if key == "OUTPUT":
         return 999
+    if key in _CONTEXT_KEYS:
+        return 900
     if key in _PRIORITY:
         return _PRIORITY.index(key)
     return 100
@@ -115,6 +144,18 @@ def format_value(param_def, raw):
         name = _layer_name(raw)
         if name:
             return name
+        # A data source string carries its sub-dataset: "file.gpkg|layername=x".
+        # Printing the raw string in the table pushes the actual layer name off
+        # the page, so keep the file name plus the layer inside it.
+        base = raw.split("|")[0]
+        if os.path.exists(base):
+            inside = ""
+            for part in raw.split("|")[1:]:
+                if part.startswith("layername="):
+                    inside = part[len("layername="):]
+            if inside:
+                return "{} · {}".format(os.path.basename(base), inside)
+            return os.path.basename(base)
         if os.path.exists(raw):
             return os.path.basename(raw)
         return raw
@@ -219,13 +260,30 @@ def display_label(item):
     QGIS reports ``description()`` in *its own* interface language, so a step
     recorded on a Chinese QGIS stores Chinese labels in ``raw``. An English
     handout that reads "输入图层 主干道" defeats the point, so when English is
-    active and the stored label is Chinese we fall back to the canonical
-    parameter key ("INPUT"), which is what QGIS itself calls it.
+    active and the stored label is Chinese we fall back to the English UI
+    wording, then to the canonical parameter key ("INPUT").
     """
     label = item.get("label") or item.get("key") or ""
     if i18n.is_english() and _has_cjk(label):
-        return item.get("key") or label
+        return glossary.english_label(item.get("key")) or item.get("key") or label
     return label
+
+
+def alternate_label(item):
+    """English UI wording printed under a Chinese label; '' when not needed.
+
+    A reader whose QGIS speaks English sees "Input layer" on screen but
+    "输入图层" in the handout, and has no way to tell they are the same field.
+    The second line closes that gap; it stays empty in an English handout and
+    when the stored label is already English.
+    """
+    if i18n.is_english():
+        return ""
+    shown = display_label(item)
+    if not _has_cjk(shown):
+        return ""
+    alt = glossary.english_label(item.get("key"))
+    return alt if alt and alt != shown else ""
 
 
 def display_value(item):
@@ -245,6 +303,13 @@ def display_value(item):
         return i18n.tr("bool.yes")
     if value == "否":
         return i18n.tr("bool.no")
+    # An enum was stored as its option text in the recording language; in an
+    # English handout that would read "圆角". QGIS offers no second language, so
+    # only the enums we can name for certain are re-spelled.
+    if i18n.is_english() and isinstance(flag, int):
+        alt = glossary.enum_text(item.get("key"), flag)
+        if alt:
+            return alt
     return value
 
 
@@ -280,8 +345,11 @@ def describe_entry(entry, max_params=3):
         # Unknown algorithm (third-party provider not loaded): keep it honest.
         title = alg_id.split(":")[-1] if alg_id else i18n.tr("alg.unknown")
     # An English handout must not be titled "缓冲区" just because QGIS itself
-    # runs in Chinese, so our own short name wins over the recorded one.
+    # runs in Chinese, so our own short name wins over the recorded one. The
+    # stored title stays plain; the bracketed English name is added at display
+    # time so a language switch cannot leave "缓冲区（Buffer）（Buffer）" behind.
     title = glossary.algorithm_name(alg_id, title)
+    display_title = glossary.bilingual_name(alg_id, title)
 
     defs = {}
     if alg is not None:
@@ -293,6 +361,7 @@ def describe_entry(entry, max_params=3):
     params = data.get("parameters") or {}
     if not isinstance(params, dict):
         params = {}
+    params, context = split_context(params)
 
     # Ordered, fully described parameter list for the handout.
     detailed = []
@@ -313,9 +382,21 @@ def describe_entry(entry, max_params=3):
             else format_value(None, raw),
         })
 
+    # The context rows go after the real parameters and before the output file,
+    # so "distance: 500" still reads as 500 metres.
+    for key in _CONTEXT_KEYS:
+        if key not in context:
+            continue
+        detailed.append({
+            "key": key,
+            "label": i18n.tr("context." + key),
+            "value": format_value(None, context[key]),
+            "raw": context[key],
+        })
+
     detailed.sort(key=_param_rank)
     error = _error_summary(data.get("log"))
-    text = _row_text(title, detailed, error, max_params)
+    text = _row_text(display_title, detailed, error, max_params)
 
     raw = {
         "algorithm_id": alg_id,
@@ -375,7 +456,9 @@ def rebuild_text(step):
         crs = raw.get("crs") or ""
         if crs in _UNKNOWN_CRS:
             crs = i18n.tr("layer.unknown_crs")
-        return _clip(i18n.tr("layer.loaded", raw.get("layer"), crs))
+        kind = raw.get("layer_type") or "other"
+        return _clip(i18n.tr("layer.loaded", raw.get("layer"), crs,
+                             i18n.tr("layer.type." + kind)))
 
     if getattr(step, "kind", "") == "标记":
         if getattr(step, "text", "") in _MARK_PLACEHOLDERS:
@@ -384,5 +467,5 @@ def rebuild_text(step):
 
 
 def title_for(recorded, alg_id):
-    """The algorithm name to show: our English name wins while English is on."""
-    return glossary.algorithm_name(alg_id, recorded)
+    """The algorithm name to show: ours wins, with the English name attached."""
+    return glossary.bilingual_name(alg_id, recorded)

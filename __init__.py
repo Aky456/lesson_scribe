@@ -6,7 +6,7 @@ object. Keeping the import of the plugin module *inside* the function means a
 syntax error in plugin.py will not break the whole QGIS start-up sequence.
 """
 
-PLUGIN_VERSION = "1.0.5"
+PLUGIN_VERSION = "1.0.6"
 
 
 def classFactory(iface):  # noqa: N802  (QGIS requires this exact name)

@@ -340,6 +340,47 @@ ALGORITHMS = {
     },
 }
 
+# Short parameter labels as an English QGIS shows them. Kept apart from
+# PARAMETERS (which holds a sentence-long explanation) because the handout
+# prints these under the Chinese label, and a full sentence there would be
+# noise. Missing keys simply mean no second line.
+ENGLISH_LABELS = {
+    "INPUT": "Input layer",
+    "OVERLAY": "Overlay layer",
+    "OUTPUT": "Output",
+    "DISTANCE": "Distance",
+    "SEGMENTS": "Segments",
+    "END_CAP_STYLE": "End cap style",
+    "JOIN_STYLE": "Join style",
+    "MITER_LIMIT": "Miter limit",
+    "DISSOLVE": "Dissolve result",
+    "SEPARATE_DISJOINT": "Keep disjoint results separate",
+    "FIELD_NAME": "Field name",
+    "FIELD_TYPE": "Field type",
+    "FIELD_LENGTH": "Field length",
+    "FORMULA": "Expression",
+    "EXPRESSION": "Expression",
+    "TARGET_CRS": "Target CRS",
+    "SOURCE_CRS": "Source CRS",
+    "CRS": "CRS",
+    "EXTENT": "Extent",
+    "MASK": "Mask layer",
+    "NODATA": "NoData value",
+    "CELL_SIZE": "Cell size",
+    "Z_FACTOR": "Z factor",
+    "COLUMN_PREFIX": "Output column prefix",
+    "STATISTICS": "Statistics",
+    "PREDICATE": "Geometric predicate",
+    "METHOD": "Method",
+    "TOLERANCE": "Tolerance",
+    "GRID_TYPE": "Grid type",
+    "TYPE": "Type",
+    "LAYER": "Layer",
+    "distance_units": "Distance units",
+    "area_units": "Area units",
+    "ellipsoid": "Ellipsoid",
+}
+
 # param key -> short explanation, shown under the parameter table
 PARAMETERS = {
     "INPUT": ("输入图层", "Input layer"),
@@ -449,10 +490,60 @@ def algorithm_note(alg_id):
     return entry.get(lang) or entry.get("zh") or {}
 
 
+# Enum options are stored as the option *text* QGIS produced at record time, so
+# a step recorded in Chinese keeps "圆角" even when the handout is English.
+# Only the two enums we can name with certainty are re-spelled; anything else
+# keeps whatever QGIS said, which is better than inventing a translation.
+ENUM_OPTIONS = {
+    "END_CAP_STYLE": (("圆头", "平头", "方头"), ("Round", "Flat", "Square")),
+    "JOIN_STYLE": (("圆角", "尖角", "斜角"), ("Round", "Miter", "Bevel")),
+}
+
+
+def enum_text(key, index):
+    """English wording for an enum option, or '' when we do not know it."""
+    pair = ENUM_OPTIONS.get(key or "")
+    if not pair or not isinstance(index, int):
+        return ""
+    zh, en = pair
+    names = en if i18n.is_english() else zh
+    if 0 <= index < len(names):
+        return names[index]
+    return ""
+
+
 def algorithm_name(alg_id, fallback=""):
     """Short algorithm name in the active language; *fallback* when unknown."""
     names = ENGLISH_NAMES if i18n.is_english() else CHINESE_NAMES
     return names.get(alg_id or "", fallback)
+
+
+def bilingual_name(alg_id, fallback=""):
+    """Name to print on a heading.
+
+    Many students run QGIS with an English interface while reading a Chinese
+    handout, so "缓冲区" alone is not enough to find the tool in the toolbox.
+    In Chinese the English UI name rides along in brackets - "缓冲区（Buffer）";
+    in English nothing is added.
+    """
+    zh = algorithm_name(alg_id, fallback)
+    if i18n.is_english():
+        return zh
+    en = ENGLISH_NAMES.get(alg_id or "", "")
+    if not en or not zh or en == zh:
+        return zh
+    if en in zh:
+        return zh
+    return "{}（{}）".format(zh, en)
+
+
+def english_label(key):
+    """The wording an English QGIS prints for a parameter; '' when unknown.
+
+    Printed as a small second line under the Chinese label, so the reader can
+    match "输入图层" to the "Input layer" row in front of them.
+    """
+    return ENGLISH_LABELS.get(key or "", "")
 
 
 def parameter_note(key):
