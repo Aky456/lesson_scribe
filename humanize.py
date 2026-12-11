@@ -146,16 +146,19 @@ def format_value(param_def, raw):
             return name
         # A data source string carries its sub-dataset: "file.gpkg|layername=x".
         # Printing the raw string in the table pushes the actual layer name off
-        # the page, so keep the file name plus the layer inside it.
+        # the page, so keep the file name plus the layer inside it. Done without
+        # touching the disk: the handout is rendered on the machine that made
+        # the recording, but the path may already be gone by then.
         base = raw.split("|")[0]
+        inside = ""
+        for part in raw.split("|")[1:]:
+            if part.startswith("layername="):
+                inside = part[len("layername="):]
+        leaf = os.path.basename(base.replace("\\", "/"))
+        if inside and leaf:
+            return "{} · {}".format(leaf, inside)
         if os.path.exists(base):
-            inside = ""
-            for part in raw.split("|")[1:]:
-                if part.startswith("layername="):
-                    inside = part[len("layername="):]
-            if inside:
-                return "{} · {}".format(os.path.basename(base), inside)
-            return os.path.basename(base)
+            return leaf
         if os.path.exists(raw):
             return os.path.basename(raw)
         return raw
@@ -258,15 +261,19 @@ def display_label(item):
     """Parameter label to print, in the active language.
 
     QGIS reports ``description()`` in *its own* interface language, so a step
-    recorded on a Chinese QGIS stores Chinese labels in ``raw``. An English
-    handout that reads "输入图层 主干道" defeats the point, so when English is
-    active and the stored label is Chinese we fall back to the English UI
-    wording, then to the canonical parameter key ("INPUT").
+    recorded on an English QGIS stores "Input layer" and a Chinese handout
+    built straight from it ends up with an English table. Our own label table
+    therefore wins; the recorded wording is only a fallback for keys we have
+    never seen.
     """
-    label = item.get("label") or item.get("key") or ""
-    if i18n.is_english() and _has_cjk(label):
-        return glossary.english_label(item.get("key")) or item.get("key") or label
-    return label
+    key = item.get("key")
+    recorded = (item.get("label") or "").strip()
+    ours = glossary.label(key)
+    if ours:
+        return ours
+    if i18n.is_english() and _has_cjk(recorded):
+        return key or recorded
+    return recorded or key or ""
 
 
 def alternate_label(item):
@@ -283,7 +290,14 @@ def alternate_label(item):
     if not _has_cjk(shown):
         return ""
     alt = glossary.english_label(item.get("key"))
-    return alt if alt and alt != shown else ""
+    if alt and alt != shown:
+        return alt
+    # Keys we have never seen have no table entry; the recorded wording is
+    # still the English the reader's own screen shows.
+    recorded = (item.get("label") or "").strip()
+    if recorded and not _has_cjk(recorded) and recorded != shown and len(recorded) <= 40:
+        return recorded
+    return ""
 
 
 def display_value(item):
@@ -303,6 +317,12 @@ def display_value(item):
         return i18n.tr("bool.yes")
     if value == "否":
         return i18n.tr("bool.no")
+    # "TEMPORARY_OUTPUT" says where the result went, not what it is; the layer
+    # name is what the reader recognises in the legend afterwards.
+    if item.get("key") == "OUTPUT" and value == "TEMPORARY_OUTPUT":
+        name = (item.get("label") or "").strip()
+        return (i18n.tr("output.temporary", name) if name
+                else i18n.tr("output.temporary_anon"))
     # An enum was stored as its option text in the recording language; in an
     # English handout that would read "圆角". QGIS offers no second language, so
     # only the enums we can name for certain are re-spelled.

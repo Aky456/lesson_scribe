@@ -186,6 +186,8 @@ _UI = {
     # -------------------------------------------------------- human readable
     "bool.yes": ("是", "Yes"),
     "bool.no": ("否", "No"),
+    "output.temporary": ("{}（临时图层，未存盘）", "{} (temporary layer, not saved)"),
+    "output.temporary_anon": ("临时图层（未存盘）", "Temporary layer (not saved)"),
     "list.sep": ("、", ", "),
     "param.more": ("共 {} 项参数", "{} parameters"),
     "step.failed": ("执行失败", "failed"),

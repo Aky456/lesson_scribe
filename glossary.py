@@ -381,11 +381,54 @@ ENGLISH_LABELS = {
     "ellipsoid": "Ellipsoid",
 }
 
+# Short parameter labels in Chinese, i.e. our own wording for the same fields.
+# Needed because the recording keeps whatever language QGIS ran in: a student
+# working in an English QGIS stores "Input layer" for every field, and a Chinese
+# handout built straight from that reads like an English table.
+CHINESE_LABELS = {
+    "INPUT": "输入图层",
+    "OVERLAY": "叠加图层",
+    "OUTPUT": "输出图层",
+    "DISTANCE": "缓冲距离",
+    "SEGMENTS": "分段数",
+    "END_CAP_STYLE": "端头收口方式",
+    "JOIN_STYLE": "拐角连接方式",
+    "MITER_LIMIT": "尖角限制",
+    "DISSOLVE": "融合结果",
+    "SEPARATE_DISJOINT": "分离不相连结果",
+    "FIELD_NAME": "字段名",
+    "FIELD_TYPE": "字段类型",
+    "FIELD_LENGTH": "字段长度",
+    "FORMULA": "计算表达式",
+    "EXPRESSION": "表达式",
+    "TARGET_CRS": "目标坐标系",
+    "SOURCE_CRS": "源坐标系",
+    "CRS": "坐标系",
+    "EXTENT": "处理范围",
+    "MASK": "掩膜图层",
+    "NODATA": "无数据值",
+    "CELL_SIZE": "像元大小",
+    "Z_FACTOR": "高程放大系数",
+    "COLUMN_PREFIX": "输出字段前缀",
+    "STATISTICS": "统计量",
+    "PREDICATE": "空间关系",
+    "METHOD": "匹配方法",
+    "TOLERANCE": "几何容差",
+    "GRID_TYPE": "网格类型",
+    "TYPE": "类型",
+    "LAYER": "图层",
+    "distance_units": "距离单位",
+    "area_units": "面积单位",
+    "ellipsoid": "参考椭球",
+}
+
 # param key -> short explanation, shown under the parameter table
 PARAMETERS = {
-    "INPUT": ("输入图层", "Input layer"),
+    "INPUT": ("要处理的图层；一般先在图层面板里选中它再运行",
+              "The layer to process; usually select it in the legend first"),
     "OVERLAY": ("叠加/参考图层", "Overlay layer"),
-    "OUTPUT": ("输出结果", "Output"),
+    "OUTPUT": ("结果存到哪里；临时图层关掉工程就没了",
+               "Where the result goes; a temporary layer is gone once the project closes"),
     "DISTANCE": ("缓冲距离，单位与图层坐标系一致",
                  "Buffer distance, in the units of the layer CRS"),
     "SEGMENTS": ("圆弧的细分段数，越大越圆滑、数据量越大",
@@ -395,6 +438,8 @@ PARAMETERS = {
     "MITER_LIMIT": ("尖角限制，防止锐角处出现过长的尖刺",
                     "Miter limit, to stop sharp angles growing long spikes"),
     "DISSOLVE": ("是否把所有结果融成一个要素", "Whether to dissolve everything into one feature"),
+    "SEPARATE_DISJOINT": ("不相连的结果是否各自保留为独立要素",
+                          "Keep unconnected parts as separate features"),
     "FIELD_NAME": ("新建或更新的字段名", "Field to create or update"),
     "FIELD_TYPE": ("字段数据类型，选错会丢精度", "Field type; the wrong one loses precision"),
     "FORMULA": ("计算表达式", "Calculation expression"),
@@ -418,6 +463,10 @@ PARAMETERS = {
                   "Geometry tolerance for deciding what counts as the same point"),
     "GRID_TYPE": ("网格类型（点/线/面）", "Grid type: point, line or polygon"),
     "TYPE": ("输出类型", "Output type"),
+    "distance_units": ("距离按什么单位计算；geographic 表示按度",
+                       "Units the distance is measured in; geographic means degrees"),
+    "area_units": ("面积按什么单位计算", "Units the area is measured in"),
+    "ellipsoid": ("距离/面积在哪个椭球上量算", "Ellipsoid the distance is measured on"),
 }
 
 
@@ -544,6 +593,13 @@ def english_label(key):
     match "输入图层" to the "Input layer" row in front of them.
     """
     return ENGLISH_LABELS.get(key or "", "")
+
+
+def label(key):
+    """Short parameter label in the active language; '' when we have none."""
+    if i18n.is_english():
+        return ENGLISH_LABELS.get(key or "", "")
+    return CHINESE_LABELS.get(key or "", "")
 
 
 def parameter_note(key):
